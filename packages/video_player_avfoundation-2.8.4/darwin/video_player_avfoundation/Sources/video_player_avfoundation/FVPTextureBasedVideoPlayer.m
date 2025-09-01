@@ -5,7 +5,12 @@
 #import "./include/video_player_avfoundation/FVPTextureBasedVideoPlayer.h"
 #import "./include/video_player_avfoundation/FVPTextureBasedVideoPlayer_Test.h"
 
+// flash_screen_demo_changes
+static NSInteger playerInstanceCount = 0;
+static const NSTimeInterval baseDelayInterval = 16.0;
 @interface FVPTextureBasedVideoPlayer ()
+
+
 // The updater that drives callbacks to the engine to indicate that a new frame is ready.
 @property(nonatomic) FVPFrameUpdater *frameUpdater;
 // The display link that drives frameUpdater.
@@ -28,6 +33,9 @@
 // (e.g., after a seek while paused). If YES, the display link should continue to run until the next
 // frame is successfully provided.
 @property(nonatomic, assign) BOOL waitingForFrame;
+@property(nonatomic, strong) NSTimer *frameTimer;
+@property(nonatomic) NSInteger idx;
+
 
 /// Ensures that the frame updater runs until a frame is rendered, regardless of play/pause state.
 - (void)expectFrame;
@@ -54,9 +62,29 @@
     // invisible AVPlayerLayer is used to overwrite the protection of pixel buffers in those streams
     // for issue #1, and restore the correct width and height for issue #2.
     _playerLayer = [AVPlayerLayer playerLayerWithPlayer:self.player];
+      self.idx =playerInstanceCount++;
     [viewProvider.view.layer addSublayer:self.playerLayer];
+
+// flash_screen_demo_changes
+      self.frameTimer = [NSTimer scheduledTimerWithTimeInterval:1.0/24.0
+                                                             target:self
+                                                           selector:@selector(timerCallback:)
+                                                           userInfo:nil
+                                                            repeats:YES];
   }
   return self;
+}
+- (void)timerCallback:(NSTimer *)timer {
+    CFTimeInterval currentTime = CACurrentMediaTime();
+    CMTime outputItemTime = [self.videoOutput itemTimeForHostTime:currentTime];
+    
+//    if ([self.videoOutput hasNewPixelBufferForItemTime:outputItemTime]) {
+// flash_screen_demo_changes
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(baseDelayInterval * self.idx * NSEC_PER_MSEC)),
+                           dispatch_get_main_queue(), ^{
+                [self.frameUpdater.registry textureFrameAvailable:self.frameUpdater.textureIdentifier];
+            });
+//    }
 }
 
 - (void)dealloc {
@@ -189,9 +217,10 @@
     }
     self.framesCount++;
 
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [self.frameUpdater.registry textureFrameAvailable:self.frameUpdater.textureIdentifier];
-    });
+// flash_screen_demo_changes
+//    dispatch_async(dispatch_get_main_queue(), ^{
+//      [self.frameUpdater.registry textureFrameAvailable:self.frameUpdater.textureIdentifier];
+//    });
   }
 
   // Add a retain for the engine, since the copyPixelBufferForItemTime has already been accounted
